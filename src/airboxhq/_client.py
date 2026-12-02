@@ -1,15 +1,18 @@
 from __future__ import annotations
 
 import asyncio
+import functools
 import json
+import mimetypes
 import os
+import uuid
 import urllib.error
 import urllib.parse
 import urllib.request
-from typing import Any, Dict, Optional
+from typing import Any, BinaryIO, Callable, Dict, List, Optional, Tuple, Union
 
 DEFAULT_BASE_URL = "https://crm.fintelligence.kz/api/v1"
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 
 
 class AirboxError(Exception):
@@ -41,12 +44,188 @@ class Messages:
         Pass the body of ``POST /v1/messages`` as keyword arguments: ``to``, ``channel``, ``type`` and its content.
         The same ``idempotency_key`` never sends twice.
         """
-        headers = {"Idempotency-Key": idempotency_key} if idempotency_key else {}
-        return self._client.request("POST", "/messages", params, headers)
+        return self._client.request("POST", "/messages", params, _headers(idempotency_key))
+
+    def send_text(
+        self, *, to: str, body: str, channel: str = "auto", idempotency_key: Optional[str] = None
+    ) -> Dict[str, Any]:
+        """Send a text message. ``channel="auto"`` replies on the channel the customer last wrote on."""
+        params = {"to": to, "channel": channel, "type": "text", "text": {"body": body}}
+        return self.send(idempotency_key=idempotency_key, **params)
+
+    def send_image(
+        self,
+        *,
+        to: str,
+        url: Optional[str] = None,
+        media_id: Optional[str] = None,
+        caption: Optional[str] = None,
+        channel: str = "auto",
+        idempotency_key: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Send an image by ``url`` or by the ``media_id`` of an upload, with an optional caption."""
+        content = {**_media_source(url, media_id), **_compact({"caption": caption})}
+        return self.send(idempotency_key=idempotency_key, to=to, channel=channel, type="image", image=content)
+
+    def send_video(
+        self,
+        *,
+        to: str,
+        url: Optional[str] = None,
+        media_id: Optional[str] = None,
+        caption: Optional[str] = None,
+        channel: str = "auto",
+        idempotency_key: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Send a video by ``url`` or by the ``media_id`` of an upload, with an optional caption."""
+        content = {**_media_source(url, media_id), **_compact({"caption": caption})}
+        return self.send(idempotency_key=idempotency_key, to=to, channel=channel, type="video", video=content)
+
+    def send_audio(
+        self,
+        *,
+        to: str,
+        url: Optional[str] = None,
+        media_id: Optional[str] = None,
+        channel: str = "auto",
+        idempotency_key: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Send an audio file by ``url`` or by the ``media_id`` of an upload."""
+        content = _media_source(url, media_id)
+        return self.send(idempotency_key=idempotency_key, to=to, channel=channel, type="audio", audio=content)
+
+    def send_voice(
+        self,
+        *,
+        to: str,
+        url: Optional[str] = None,
+        media_id: Optional[str] = None,
+        channel: str = "auto",
+        idempotency_key: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Send a voice message by ``url`` or by the ``media_id`` of an upload."""
+        content = _media_source(url, media_id)
+        return self.send(idempotency_key=idempotency_key, to=to, channel=channel, type="voice", voice=content)
 
     def get(self, id: str) -> Dict[str, Any]:
         """A message by its id, with its current status."""
         return self._client.request("GET", "/messages/" + urllib.parse.quote(id, safe=""))
+
+
+def _headers(idempotency_key: Optional[str]) -> Dict[str, str]:
+    return {"Idempotency-Key": idempotency_key} if idempotency_key else {}
+
+
+def _compact(values: Dict[str, Any]) -> Dict[str, Any]:
+    return {key: value for key, value in values.items() if value is not None}
+
+
+def _media_source(url: Optional[str], media_id: Optional[str]) -> Dict[str, Any]:
+    if bool(url) == bool(media_id):
+        raise ValueError("Pass either url or media_id.")
+    return _compact({"url": url, "media_id": media_id})
+
+
+FileInput = Union[bytes, bytearray, str, "os.PathLike[str]", BinaryIO]
+
+
+class Templates:
+    """The approved WhatsApp templates, and sending one outside the 24 hour window."""
+
+    def __init__(self, client: "Airbox") -> None:
+        self._client = client
+
+    def list(self) -> List[Dict[str, Any]]:
+        """Every template of the account."""
+        return self._client.request("GET", "/templates").get("data", [])
+
+    def send(
+        self,
+        name: str,
+        *,
+        to: str,
+        language: str,
+        parameters: Optional[Union[List[str], Dict[str, str]]] = None,
+        channel: str = "whatsapp",
+        idempotency_key: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Send a template. ``parameters`` is a list (positional placeholders) or a dict (named ones)."""
+        template = {"name": name, "language": language, **_compact({"parameters": parameters})}
+        body = {"to": to, "channel": channel, "type": "template", "template": template}
+        return self._client.request("POST", "/messages", body, _headers(idempotency_key))
+
+
+class Media:
+    """Upload a file to send later, or download one a customer sent."""
+
+    def __init__(self, client: "Airbox") -> None:
+        self._client = client
+
+    def upload(
+        self,
+        file: FileInput,
+        *,
+        channel: str = "whatsapp",
+        filename: Optional[str] = None,
+        content_type: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Upload bytes, a file path or a binary file object. The answer has the ``id`` to send it with."""
+        content, name = _read_file(file, filename)
+        kind = content_type or mimetypes.guess_type(name)[0] or "application/octet-stream"
+        boundary = "airbox-" + uuid.uuid4().hex
+        body = _multipart(boundary, {"channel": channel}, ("file", name, kind, content))
+        return self._client.request(
+            "POST", "/media", content=body, content_type="multipart/form-data; boundary=" + boundary
+        )
+
+    def download(self, id: str) -> bytes:
+        """The bytes of a media file by its id."""
+        return self._client.request("GET", "/media/" + urllib.parse.quote(id, safe=""), raw=True)
+
+
+class Contacts:
+    """A customer's consent to be messaged."""
+
+    def __init__(self, client: "Airbox") -> None:
+        self._client = client
+
+    def grant_consent(self, phone: str) -> Dict[str, Any]:
+        """Record that the customer agreed to be messaged."""
+        return self._client.request("POST", _consent_path(phone))
+
+    def withdraw_consent(self, phone: str) -> Dict[str, Any]:
+        """Record that the customer withdrew consent."""
+        return self._client.request("DELETE", _consent_path(phone))
+
+
+class Channels:
+    """The channels connected to the account."""
+
+    def __init__(self, client: "Airbox") -> None:
+        self._client = client
+
+    def list(self) -> List[Dict[str, Any]]:
+        """Every channel of the account."""
+        return self._client.request("GET", "/channels").get("data", [])
+
+
+class Test:
+    """Simulate a customer writing to you. Only a test key may call it."""
+
+    __test__ = False
+
+    def __init__(self, client: "Airbox") -> None:
+        self._client = client
+
+    def inbound(self, **params: Any) -> Dict[str, Any]:
+        """Simulate an inbound message: ``text={"body": ...}``, optional ``name``, ``type`` and ``caption``.
+
+        ``from`` is a Python keyword, so pass it as ``from_="+77011234567"`` or ``**{"from": "+77011234567"}``.
+        """
+        if "from_" in params:
+            params["from"] = params.pop("from_")
+        return self._client.request("POST", "/test/inbound", params)
+
 
 
 class Airbox:
@@ -60,6 +239,11 @@ class Airbox:
         self._base_url = (base_url or os.environ.get("AIRBOX_BASE_URL") or DEFAULT_BASE_URL).rstrip("/")
         self._timeout = timeout
         self.messages = Messages(self)
+        self.templates = Templates(self)
+        self.media = Media(self)
+        self.contacts = Contacts(self)
+        self.channels = Channels(self)
+        self.test = Test(self)
 
     def request(
         self,
@@ -67,23 +251,38 @@ class Airbox:
         path: str,
         body: Optional[Dict[str, Any]] = None,
         headers: Optional[Dict[str, str]] = None,
-    ) -> Dict[str, Any]:
-        """Send one request and return the decoded answer. Raises ``AirboxError`` when the API refuses it."""
-        data = json.dumps(body, ensure_ascii=False).encode() if body is not None else None
+        *,
+        content: Optional[bytes] = None,
+        content_type: Optional[str] = None,
+        raw: bool = False,
+    ) -> Any:
+        """Send one request and return the decoded answer. Raises ``AirboxError`` when the API refuses it.
+
+        ``body`` is sent as JSON. ``content`` and ``content_type`` send ready bytes instead, such as a multipart
+        body. ``raw=True`` asks for any type and returns the answer's bytes as they are.
+        """
+        if content is not None:
+            data, kind = content, content_type
+        elif body is not None:
+            data, kind = json.dumps(body, ensure_ascii=False).encode(), "application/json"
+        else:
+            data, kind = None, None
         request = urllib.request.Request(self._base_url + path, data=data, method=method)
         request.add_header("Authorization", "Bearer " + self._api_key)
-        request.add_header("Accept", "application/json")
+        request.add_header("Accept", "*/*" if raw else "application/json")
         request.add_header("User-Agent", "airbox-python/" + VERSION)
-        if data is not None:
-            request.add_header("Content-Type", "application/json")
+        if data is not None and kind:
+            request.add_header("Content-Type", kind)
         for name, value in (headers or {}).items():
             request.add_header(name, value)
 
         try:
             with urllib.request.urlopen(request, timeout=self._timeout) as response:
-                return _decode(response.read(), response.status)
+                answer = response.read()
+                return answer if raw else _decode(answer, response.status)
         except urllib.error.HTTPError as refused:
             answer = _decode(refused.read(), refused.code, refused=True)
+            refused.close()
             error = answer.get("error") if isinstance(answer.get("error"), dict) else {}
             raise AirboxError(
                 str(error.get("code") or f"http_{refused.code}"),
@@ -101,29 +300,85 @@ class Airbox:
         return None
 
 
-class _AsyncMessages:
-    def __init__(self, messages: Messages) -> None:
-        self._messages = messages
+class _AsyncResource:
+    """Wraps a sync resource: each public method becomes a coroutine that runs in a worker thread."""
 
-    async def send(self, *, idempotency_key: Optional[str] = None, **params: Any) -> Dict[str, Any]:
-        return await asyncio.to_thread(self._messages.send, idempotency_key=idempotency_key, **params)
+    def __init__(self, resource: Any) -> None:
+        self._resource = resource
 
-    async def get(self, id: str) -> Dict[str, Any]:
-        return await asyncio.to_thread(self._messages.get, id)
+    def __getattr__(self, name: str) -> Callable[..., Any]:
+        method = getattr(self._resource, name)
+        if name.startswith("_") or not callable(method):
+            raise AttributeError(name)
+
+        @functools.wraps(method)
+        async def call(*args: Any, **kwargs: Any) -> Any:
+            return await asyncio.to_thread(method, *args, **kwargs)
+
+        return call
 
 
 class AsyncAirbox:
-    """The same client for asyncio: ``async with AsyncAirbox(api_key=...) as client``."""
+    """The same client for asyncio: ``async with AsyncAirbox(api_key=...) as client``.
+
+    Every resource and call of ``Airbox`` is here, awaited: ``await client.templates.list()``.
+    """
 
     def __init__(self, api_key: Optional[str] = None, *, base_url: Optional[str] = None, timeout: float = 30) -> None:
         self._client = Airbox(api_key, base_url=base_url, timeout=timeout)
-        self.messages = _AsyncMessages(self._client.messages)
+        self.messages = _AsyncResource(self._client.messages)
+        self.templates = _AsyncResource(self._client.templates)
+        self.media = _AsyncResource(self._client.media)
+        self.contacts = _AsyncResource(self._client.contacts)
+        self.channels = _AsyncResource(self._client.channels)
+        self.test = _AsyncResource(self._client.test)
 
     async def __aenter__(self) -> "AsyncAirbox":
         return self
 
     async def __aexit__(self, *exc: object) -> None:
         return None
+
+
+def _consent_path(phone: str) -> str:
+    return "/contacts/" + urllib.parse.quote(phone, safe="") + "/consent"
+
+
+def _read_file(file: FileInput, filename: Optional[str]) -> Tuple[bytes, str]:
+    if isinstance(file, (bytes, bytearray)):
+        return bytes(file), filename or "file"
+    if isinstance(file, (str, os.PathLike)):
+        with open(file, "rb") as handle:
+            return handle.read(), filename or os.path.basename(os.fspath(file))
+    name = getattr(file, "name", None)
+    guessed = os.path.basename(name) if isinstance(name, str) else None
+    return file.read(), filename or guessed or "file"
+
+
+def _multipart(boundary: str, fields: Dict[str, str], file: Tuple[str, str, str, bytes]) -> bytes:
+    lines: List[bytes] = []
+    for key, value in fields.items():
+        lines += [
+            b"--" + boundary.encode(),
+            f'Content-Disposition: form-data; name="{_quote(key)}"'.encode(),
+            b"",
+            value.encode(),
+        ]
+    field, filename, kind, content = file
+    lines += [
+        b"--" + boundary.encode(),
+        f'Content-Disposition: form-data; name="{_quote(field)}"; filename="{_quote(filename)}"'.encode(),
+        f"Content-Type: {kind}".encode(),
+        b"",
+        content,
+        b"--" + boundary.encode() + b"--",
+        b"",
+    ]
+    return b"\r\n".join(lines)
+
+
+def _quote(value: str) -> str:
+    return value.replace('"', "%22").replace("\r", "%0D").replace("\n", "%0A")
 
 
 def _decode(raw: bytes, status: int, refused: bool = False) -> Dict[str, Any]:
