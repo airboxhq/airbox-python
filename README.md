@@ -19,7 +19,7 @@ import os
 
 from airboxhq import Airbox
 
-client = Airbox(api_key=os.environ["WHATSAPP_API_KEY"])
+client = Airbox(api_key=os.environ["AIRBOX_API_KEY"])
 
 data = client.messages.send(
     to="+77011234567",
@@ -51,7 +51,7 @@ from airboxhq import AsyncAirbox
 
 
 async def main():
-    async with AsyncAirbox(api_key=os.environ["WHATSAPP_API_KEY"]) as client:
+    async with AsyncAirbox(api_key=os.environ["AIRBOX_API_KEY"]) as client:
         data = await client.messages.send(to="+77011234567", channel="whatsapp", type="text", text={"body": "Hi"})
         print(data)
 
