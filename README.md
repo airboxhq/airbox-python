@@ -100,7 +100,7 @@ for channel in client.channels.list():
 
 ## Test
 
-Simulate a customer writing to you. Only a test key may call it, otherwise the API answers `test_only`.
+Simulate a customer writing to you. Only a test key may call it, otherwise the API answers `test_key_required`.
 
 ```python
 client.test.inbound(from_="+77011234567", text={"body": "Hello"}, name="Aida")
