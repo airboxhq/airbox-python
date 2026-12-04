@@ -12,7 +12,7 @@ import urllib.request
 from typing import Any, BinaryIO, Callable, Dict, List, Optional, Tuple, Union
 
 DEFAULT_BASE_URL = "https://crm.fintelligence.kz/api/v1"
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 
 
 class AirboxError(Exception):
@@ -120,6 +120,11 @@ def _compact(values: Dict[str, Any]) -> Dict[str, Any]:
     return {key: value for key, value in values.items() if value is not None}
 
 
+def _query(values: Dict[str, Any]) -> str:
+    given = _compact(values)
+    return "?" + urllib.parse.urlencode(given, quote_via=urllib.parse.quote) if given else ""
+
+
 def _media_source(url: Optional[str], media_id: Optional[str]) -> Dict[str, Any]:
     if bool(url) == bool(media_id):
         raise ValueError("Pass either url or media_id.")
@@ -184,10 +189,35 @@ class Media:
 
 
 class Contacts:
-    """A customer's consent to be messaged."""
+    """Look up customers, read a conversation, and record a customer's consent to be messaged."""
 
     def __init__(self, client: "Airbox") -> None:
         self._client = client
+
+    def list(
+        self, phone: Optional[str] = None, limit: Optional[int] = None, after: Optional[str] = None
+    ) -> Dict[str, Any]:
+        """A page of contacts, ``{"data": [...], "has_more": ...}``.
+
+        Filter by ``phone`` (E.164), size the page with ``limit`` (1 to 100) and pass the ``id`` of the last
+        contact as ``after`` for the next page. Params left as ``None`` are not sent.
+        """
+        return self._client.request("GET", "/contacts" + _query({"phone": phone, "limit": limit, "after": after}))
+
+    def get(self, id: str) -> Dict[str, Any]:
+        """A contact by its id."""
+        return self._client.request("GET", "/contacts/" + urllib.parse.quote(id, safe=""))
+
+    def list_messages(
+        self, id: str, limit: Optional[int] = None, after: Optional[str] = None
+    ) -> Dict[str, Any]:
+        """A page of the contact's conversation, newest first, ``{"data": [...], "has_more": ...}``.
+
+        Each message has a ``direction``, ``inbound`` or ``outbound``. Pass the ``id`` of the last message as
+        ``after`` for the next page.
+        """
+        path = "/contacts/" + urllib.parse.quote(id, safe="") + "/messages"
+        return self._client.request("GET", path + _query({"limit": limit, "after": after}))
 
     def grant_consent(self, phone: str) -> Dict[str, Any]:
         """Record that the customer agreed to be messaged."""

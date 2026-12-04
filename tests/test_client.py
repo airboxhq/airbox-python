@@ -75,11 +75,11 @@ class ClientTest(unittest.TestCase):
         self.assertEqual(seen["path"], "/api/v1" + path)
         self.assertEqual(seen["headers"]["authorization"], "Bearer key_test")
         self.assertEqual(seen["headers"]["accept"], "application/json")
-        self.assertEqual(seen["headers"]["user-agent"], "airbox-python/0.2.0")
+        self.assertEqual(seen["headers"]["user-agent"], "airbox-python/0.3.0")
 
     def test_version(self):
-        self.assertEqual(airboxhq.__version__, "0.2.0")
-        self.assertEqual(_client.VERSION, "0.2.0")
+        self.assertEqual(airboxhq.__version__, "0.3.0")
+        self.assertEqual(_client.VERSION, "0.3.0")
 
     def test_send_unchanged(self):
         reply(201, {"id": "m1"})
@@ -283,6 +283,58 @@ class ClientTest(unittest.TestCase):
         self.client.contacts.withdraw_consent("+77011234567")
         self.check_json_call("DELETE", "/contacts/%2B77011234567/consent")
         self.assertEqual(self.last()["body"], b"")
+
+    def test_contacts_list_sends_only_given_params_and_encodes_phone(self):
+        page = {"data": [{"id": "c1", "phone": "+77011234567"}], "has_more": False}
+        reply(200, page)
+        out = self.client.contacts.list(phone="+77011234567", limit=50, after="c0")
+        self.assertEqual(out, page)
+        self.check_json_call("GET", "/contacts?phone=%2B77011234567&limit=50&after=c0")
+        self.assertEqual(self.last()["body"], b"")
+        self.assertNotIn("content-type", self.last()["headers"])
+        self.client.contacts.list()
+        self.assertEqual(self.last()["path"], "/api/v1/contacts")
+        self.client.contacts.list(limit=5)
+        self.assertEqual(self.last()["path"], "/api/v1/contacts?limit=5")
+
+    def test_contacts_get_encodes_id(self):
+        reply(200, {"id": "a/b", "name": "Asel", "phone": None})
+        out = self.client.contacts.get("a/b")
+        self.assertEqual(out["name"], "Asel")
+        self.check_json_call("GET", "/contacts/a%2Fb")
+
+    def test_contacts_list_messages_pages_with_direction(self):
+        page = {
+            "data": [
+                {"direction": "outbound", "id": "m2", "to": "+77011234567", "status": "read"},
+                {"direction": "inbound", "id": "m1", "from": "+77011234567"},
+            ],
+            "has_more": True,
+        }
+        reply(200, page)
+        out = self.client.contacts.list_messages("c/1", limit=50, after="m0")
+        self.assertEqual([m["direction"] for m in out["data"]], ["outbound", "inbound"])
+        self.assertTrue(out["has_more"])
+        self.check_json_call("GET", "/contacts/c%2F1/messages?limit=50&after=m0")
+        self.client.contacts.list_messages("c1")
+        self.assertEqual(self.last()["path"], "/api/v1/contacts/c1/messages")
+
+    def test_contacts_get_not_found(self):
+        reply(404, {"error": {"code": "not_found", "message": "No such contact.", "request_id": "req_3"}})
+        with self.assertRaises(AirboxError) as caught:
+            self.client.contacts.get("nope")
+        self.assertEqual((caught.exception.code, caught.exception.status), ("not_found", 404))
+        self.assertEqual(caught.exception.request_id, "req_3")
+
+    def test_async_contacts_list_messages(self):
+        async def run():
+            reply(200, {"data": [{"direction": "inbound"}], "has_more": False})
+            async with AsyncAirbox("key_test", base_url=self.url) as client:
+                return await client.contacts.list_messages("c1", limit=1)
+
+        out = asyncio.run(run())
+        self.assertEqual(out["data"][0]["direction"], "inbound")
+        self.assertEqual(self.last()["path"], "/api/v1/contacts/c1/messages?limit=1")
 
     def test_channels_list(self):
         reply(200, {"data": [{"id": "ch_1", "type": "whatsapp"}]})

@@ -87,9 +87,19 @@ with open("photo.jpg", "wb") as file:
 ## Contacts
 
 ```python
+page = client.contacts.list(phone="+77011234567")
+print(page["data"], page["has_more"])
+
+contact = client.contacts.get(page["data"][0]["id"])
+
+conversation = client.contacts.list_messages(contact["id"], limit=50)
+print([message["direction"] for message in conversation["data"]])
+
 client.contacts.grant_consent("+77011234567")
 client.contacts.withdraw_consent("+77011234567")
 ```
+
+`list` and `list_messages` return a page, `{"data": [...], "has_more": ...}`, newest first for messages. Pass the `id` of the last item as `after` to get the next page, and `limit` (1 to 100) to size it. Params you leave out are not sent.
 
 ## Channels
 
