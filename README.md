@@ -2,6 +2,8 @@
 
 WhatsApp and Instagram messages through one REST API, from Python.
 
+The [docs](https://airbox.kz/en/docs) cover every call, and [llms-full.txt](https://airbox.kz/llms-full.txt) gives a coding agent the whole API in one file.
+
 Every call of the API, grouped by resource: messages, templates, media, contacts, channels and test.
 
 ## Install

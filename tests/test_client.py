@@ -75,11 +75,11 @@ class ClientTest(unittest.TestCase):
         self.assertEqual(seen["path"], "/api/v1" + path)
         self.assertEqual(seen["headers"]["authorization"], "Bearer key_test")
         self.assertEqual(seen["headers"]["accept"], "application/json")
-        self.assertEqual(seen["headers"]["user-agent"], "airbox-python/0.3.1")
+        self.assertEqual(seen["headers"]["user-agent"], "airbox-python/0.3.2")
 
     def test_version(self):
-        self.assertEqual(airboxhq.__version__, "0.3.1")
-        self.assertEqual(_client.VERSION, "0.3.1")
+        self.assertEqual(airboxhq.__version__, "0.3.2")
+        self.assertEqual(_client.VERSION, "0.3.2")
 
     def test_send_unchanged(self):
         reply(201, {"id": "m1"})
