@@ -11,8 +11,8 @@ import urllib.parse
 import urllib.request
 from typing import Any, BinaryIO, Callable, Dict, List, Optional, Tuple, Union
 
-DEFAULT_BASE_URL = "https://crm.fintelligence.kz/api/v1"
-VERSION = "0.3.0"
+DEFAULT_BASE_URL = "https://api.airbox.kz/v1"
+VERSION = "0.3.1"
 
 
 class AirboxError(Exception):
