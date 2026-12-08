@@ -12,7 +12,7 @@ import urllib.request
 from typing import Any, BinaryIO, Callable, Dict, List, Optional, Tuple, Union
 
 DEFAULT_BASE_URL = "https://api.airbox.kz/v1"
-VERSION = "0.3.3"
+VERSION = "0.3.4"
 
 
 class AirboxError(Exception):
