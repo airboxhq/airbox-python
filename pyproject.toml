@@ -14,8 +14,8 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://airbox.kz/en/docs/sdks"
-Documentation = "https://airbox.kz/en/docs"
+Homepage = "https://airboxhq.dev/docs/sdks"
+Documentation = "https://airboxhq.dev/docs"
 Source = "https://github.com/airboxhq/airbox-python"
 
 [build-system]

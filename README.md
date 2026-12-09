@@ -1,8 +1,8 @@
 # Airbox Python SDK
 
-Send WhatsApp and Instagram messages with [Airbox](https://airbox.kz/en) from Python: one REST API for both.
+Send WhatsApp and Instagram messages with [Airbox](https://airboxhq.dev) from Python: one REST API for both.
 
-The [docs](https://airbox.kz/en/docs) cover every call, and [llms-full.txt](https://airbox.kz/llms-full.txt) gives a coding agent the whole API in one file.
+The [docs](https://airboxhq.dev/docs) cover every call, and [llms-full.txt](https://airboxhq.dev/llms-full.txt) gives a coding agent the whole API in one file.
 
 Every call of the API, grouped by resource: messages, templates, media, contacts, channels and test.
 
@@ -38,7 +38,7 @@ data = client.messages.send_text(
 print(data)
 ```
 
-`channel` defaults to `"auto"`, which replies on the channel the customer last wrote on. The same `idempotency_key` never sends twice.
+`channel` defaults to `"auto"`, which replies on the channel the customer last wrote on. The same `idempotency_key` within 24 hours never sends twice.
 
 Images, video, audio and voice take a `url` or the `media_id` of an upload. Images and video take a `caption` too.
 
