@@ -11,6 +11,21 @@ from ._client import (
     Templates,
     Test,
 )
+from ._webhooks import (
+    Channel,
+    ChannelUpdatedEvent,
+    InboundMessage,
+    Message,
+    MessageReceivedEvent,
+    MessageRefusedEvent,
+    MessageStatusEvent,
+    WebhookEvent,
+    WebhookTestData,
+    WebhookTestEvent,
+    Webhooks,
+    WebhookVerificationError,
+    verify_webhook,
+)
 
 __all__ = [
     "Airbox",
@@ -22,5 +37,18 @@ __all__ = [
     "Contacts",
     "Channels",
     "Test",
+    "Webhooks",
+    "verify_webhook",
+    "WebhookVerificationError",
+    "WebhookEvent",
+    "MessageReceivedEvent",
+    "MessageStatusEvent",
+    "MessageRefusedEvent",
+    "ChannelUpdatedEvent",
+    "WebhookTestEvent",
+    "InboundMessage",
+    "Message",
+    "Channel",
+    "WebhookTestData",
 ]
-__version__ = "0.3.4"
+__version__ = "0.4.0"

@@ -4,7 +4,7 @@ Send WhatsApp and Instagram messages with [Airbox](https://airboxhq.dev) from Py
 
 The [docs](https://airboxhq.dev/docs) cover every call, and [llms-full.txt](https://airboxhq.dev/llms-full.txt) gives a coding agent the whole API in one file.
 
-Every call of the API, grouped by resource: messages, templates, media, contacts, channels and test.
+Every call of the API, grouped by resource: messages, templates, media, contacts, channels, test and webhooks.
 
 ## Install
 
@@ -85,6 +85,51 @@ with open("photo.jpg", "wb") as file:
 ```
 
 `upload` takes bytes, a path or a binary file object. Pass `filename` and `content_type` when they cannot be guessed. `download` returns the raw bytes.
+
+## Webhooks
+
+Airbox calls your webhook when a customer writes, a message changes status or a channel changes. Check each call
+before you trust it. `verify_webhook` needs no API key, only the signing secret of the webhook, which starts with
+`whsec_`. Set it as `AIRBOX_WEBHOOK_SECRET` or pass it as the third argument.
+
+```python
+from flask import Flask, request
+
+from airboxhq import MessageReceivedEvent, WebhookVerificationError, verify_webhook
+
+app = Flask(__name__)
+
+
+@app.post("/airbox/webhook")
+def airbox_webhook():
+    try:
+        event = verify_webhook(request.get_data(), request.headers)
+    except WebhookVerificationError:
+        return "", 400
+
+    if isinstance(event, MessageReceivedEvent):
+        print(event.data["from"], event.data["text"]["body"])
+
+    return "", 200
+```
+
+Pass the raw body exactly as it arrived, `request.get_data()` here. A body parsed and written again as JSON no longer
+matches the signature. `payload` is bytes or a string and `headers` is any mapping. `client.webhooks.verify(...)`
+takes the same arguments.
+
+A webhook that does not verify raises `WebhookVerificationError`, so answer 400. A missing or invalid secret raises
+`ValueError`, because that is a mistake in your setup. A timestamp more than 300 seconds from your clock is refused.
+Pass `tolerance=600` to change it.
+
+The event has `type`, `timestamp`, `workspace` and `data`. `data` is a dict as the API sends it. The classes:
+
+- `MessageReceivedEvent` for `message.received`, with an `InboundMessage` in `data`.
+- `MessageStatusEvent` and `MessageRefusedEvent` for `message.status` and `message.refused`, with a `Message`.
+- `ChannelUpdatedEvent` for `channel.updated`, with a `Channel`.
+- `WebhookTestEvent` for `webhook.test`, with `{"message": ...}`.
+
+A type this version does not know comes back as a plain `WebhookEvent`, with `data` untouched, so a new event never
+breaks your receiver. The [webhook docs](https://airboxhq.dev/docs/webhooks) list every event.
 
 ## Contacts
 

@@ -11,8 +11,10 @@ import urllib.parse
 import urllib.request
 from typing import Any, BinaryIO, Callable, Dict, List, Optional, Tuple, Union
 
-DEFAULT_BASE_URL = "https://api.airbox.kz/v1"
-VERSION = "0.3.4"
+from ._webhooks import Webhooks
+
+DEFAULT_BASE_URL = "https://api.airboxhq.dev/v1"
+VERSION = "0.4.0"
 
 
 class AirboxError(Exception):
@@ -274,6 +276,7 @@ class Airbox:
         self.contacts = Contacts(self)
         self.channels = Channels(self)
         self.test = Test(self)
+        self.webhooks = Webhooks()
 
     def request(
         self,
@@ -352,6 +355,7 @@ class AsyncAirbox:
     """The same client for asyncio: ``async with AsyncAirbox(api_key=...) as client``.
 
     Every resource and call of ``Airbox`` is here, awaited: ``await client.templates.list()``.
+    ``client.webhooks.verify`` does no I/O, so it is called without ``await``.
     """
 
     def __init__(self, api_key: Optional[str] = None, *, base_url: Optional[str] = None, timeout: float = 30) -> None:
@@ -362,6 +366,7 @@ class AsyncAirbox:
         self.contacts = _AsyncResource(self._client.contacts)
         self.channels = _AsyncResource(self._client.channels)
         self.test = _AsyncResource(self._client.test)
+        self.webhooks = self._client.webhooks
 
     async def __aenter__(self) -> "AsyncAirbox":
         return self
