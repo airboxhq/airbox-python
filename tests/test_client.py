@@ -75,11 +75,11 @@ class ClientTest(unittest.TestCase):
         self.assertEqual(seen["path"], "/api/v1" + path)
         self.assertEqual(seen["headers"]["authorization"], "Bearer key_test")
         self.assertEqual(seen["headers"]["accept"], "application/json")
-        self.assertEqual(seen["headers"]["user-agent"], "airbox-python/0.4.0")
+        self.assertEqual(seen["headers"]["user-agent"], "airbox-python/0.5.0")
 
     def test_version(self):
-        self.assertEqual(airboxhq.__version__, "0.4.0")
-        self.assertEqual(_client.VERSION, "0.4.0")
+        self.assertEqual(airboxhq.__version__, "0.5.0")
+        self.assertEqual(_client.VERSION, "0.5.0")
 
     def test_send_unchanged(self):
         reply(201, {"id": "m1"})
@@ -142,6 +142,28 @@ class ClientTest(unittest.TestCase):
         body = self.json_body()
         self.assertEqual(body["type"], "audio")
         self.assertEqual(body["audio"], {"url": "https://x.test/a.mp3"})
+
+    def test_send_document_with_its_filename(self):
+        self.client.messages.send_document(to="+7701", url="https://x.test/1042.pdf", filename="invoice-1042.pdf")
+        body = self.json_body()
+        self.assertEqual(body["type"], "document")
+        self.assertEqual(body["document"], {"url": "https://x.test/1042.pdf", "filename": "invoice-1042.pdf"})
+
+    def test_send_buttons_list_and_location_leave_out_what_is_not_given(self):
+        options = [{"id": "pickup-today", "title": "Today"}, {"id": "pickup-tomorrow", "title": "Tomorrow"}]
+        self.client.messages.send_buttons(to="+7701", body="When?", options=options, idempotency_key="b1")
+        self.assertEqual(self.json_body()["buttons"], {"body": "When?", "options": options})
+        self.assertEqual(self.last()["headers"]["idempotency-key"], "b1")
+
+        sections = [{"title": "Today", "rows": [{"id": "today-18", "title": "18:00 to 20:00"}]}]
+        self.client.messages.send_list(to="+7701", body="When?", button="Pick", sections=sections, channel="whatsapp")
+        self.assertEqual(
+            self.json_body(),
+            {"to": "+7701", "channel": "whatsapp", "type": "list", "list": {"body": "When?", "button": "Pick", "sections": sections}},
+        )
+
+        self.client.messages.send_location(to="+7701", latitude=43.238949, longitude=76.889709, name="Pickup point")
+        self.assertEqual(self.json_body()["location"], {"latitude": 43.238949, "longitude": 76.889709, "name": "Pickup point"})
 
     def test_send_voice(self):
         self.client.messages.send_voice(to="+7701", media_id="med_3", idempotency_key="v1")

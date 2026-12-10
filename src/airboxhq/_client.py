@@ -14,7 +14,7 @@ from typing import Any, BinaryIO, Callable, Dict, List, Optional, Tuple, Union
 from ._webhooks import Webhooks
 
 DEFAULT_BASE_URL = "https://api.airboxhq.dev/v1"
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 
 
 class AirboxError(Exception):
@@ -41,7 +41,7 @@ class Messages:
         self._client = client
 
     def send(self, *, idempotency_key: Optional[str] = None, **params: Any) -> Dict[str, Any]:
-        """Send a text, a template, an image or a voice message.
+        """Send any message, the body as the API takes it.
 
         Pass the body of ``POST /v1/messages`` as keyword arguments: ``to``, ``channel``, ``type`` and its content.
         The same ``idempotency_key`` never sends twice.
@@ -108,6 +108,73 @@ class Messages:
         """Send a voice message by ``url`` or by the ``media_id`` of an upload."""
         content = _media_source(url, media_id)
         return self.send(idempotency_key=idempotency_key, to=to, channel=channel, type="voice", voice=content)
+
+    def send_document(
+        self,
+        *,
+        to: str,
+        url: Optional[str] = None,
+        media_id: Optional[str] = None,
+        filename: Optional[str] = None,
+        caption: Optional[str] = None,
+        channel: str = "auto",
+        idempotency_key: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Send a document by ``url`` or by the ``media_id`` of an upload, with the ``filename`` the customer sees."""
+        content = {**_media_source(url, media_id), **_compact({"filename": filename, "caption": caption})}
+        return self.send(idempotency_key=idempotency_key, to=to, channel=channel, type="document", document=content)
+
+    def send_buttons(
+        self,
+        *,
+        to: str,
+        body: str,
+        options: List[Dict[str, str]],
+        header: Optional[str] = None,
+        footer: Optional[str] = None,
+        channel: str = "auto",
+        idempotency_key: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Send a text with up to 3 reply buttons, each ``{"id": ..., "title": ...}``.
+
+        A tap comes back in ``message.received`` as ``button_reply``, with the message it answers in ``reply_to``.
+        """
+        content = _compact({"header": header, "body": body, "footer": footer, "options": options})
+        return self.send(idempotency_key=idempotency_key, to=to, channel=channel, type="buttons", buttons=content)
+
+    def send_list(
+        self,
+        *,
+        to: str,
+        body: str,
+        button: str,
+        sections: List[Dict[str, Any]],
+        header: Optional[str] = None,
+        footer: Optional[str] = None,
+        channel: str = "auto",
+        idempotency_key: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Send a list that opens from its ``button``, in ``sections`` of ``rows``, up to 10 rows in all.
+
+        A choice comes back as ``list_reply``. WhatsApp only.
+        """
+        content = _compact({"header": header, "body": body, "footer": footer, "button": button, "sections": sections})
+        return self.send(idempotency_key=idempotency_key, to=to, channel=channel, type="list", list=content)
+
+    def send_location(
+        self,
+        *,
+        to: str,
+        latitude: float,
+        longitude: float,
+        name: Optional[str] = None,
+        address: Optional[str] = None,
+        channel: str = "auto",
+        idempotency_key: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Send a point on the map, with an optional ``name`` and ``address``. WhatsApp only."""
+        content = _compact({"latitude": latitude, "longitude": longitude, "name": name, "address": address})
+        return self.send(idempotency_key=idempotency_key, to=to, channel=channel, type="location", location=content)
 
     def get(self, id: str) -> Dict[str, Any]:
         """A message by its id, with its current status."""
@@ -251,6 +318,9 @@ class Test:
 
     def inbound(self, **params: Any) -> Dict[str, Any]:
         """Simulate an inbound message: ``text={"body": ...}``, optional ``name``, ``type`` and ``caption``.
+
+        With ``type="button_reply"`` and ``button_reply={"id": ..., "title": ...}`` it taps the last buttons the test
+        key sent that number. ``list_reply`` and ``location`` work the same way.
 
         ``from`` is a Python keyword, so pass it as ``from_="+77011234567"`` or ``**{"from": "+77011234567"}``.
         """

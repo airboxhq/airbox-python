@@ -40,14 +40,27 @@ print(data)
 
 `channel` defaults to `"auto"`, which replies on the channel the customer last wrote on. The same `idempotency_key` within 24 hours never sends twice.
 
-Images, video, audio and voice take a `url` or the `media_id` of an upload. Images and video take a `caption` too.
+Images, video, audio, voice and documents take a `url` or the `media_id` of an upload. Images, video and documents take a `caption` too, and a document a `filename`.
 
 ```python
 client.messages.send_image(to="+77011234567", url="https://example.com/receipt.jpg", caption="Your receipt")
 client.messages.send_video(to="+77011234567", media_id="med_123")
 client.messages.send_audio(to="+77011234567", url="https://example.com/song.mp3")
 client.messages.send_voice(to="+77011234567", media_id="med_456")
+client.messages.send_document(to="+77011234567", url="https://example.com/1042.pdf", filename="invoice-1042.pdf")
 ```
+
+`send_buttons`, `send_list` and `send_location` send reply buttons, a list to choose from and a point on the map. Lists and locations go on WhatsApp only.
+
+```python
+client.messages.send_buttons(
+    to="+77011234567",
+    body="Your order is ready. When will you pick it up?",
+    options=[{"id": "pickup-today", "title": "Today"}, {"id": "pickup-tomorrow", "title": "Tomorrow"}],
+)
+```
+
+A tap comes back in `message.received` as `button_reply`, with your `id` and the message it answers in `reply_to`. A choice in a list comes back as `list_reply`.
 
 `messages.send(**params)` still takes the body of `POST /v1/messages` as it is. Read a message back with its status:
 
@@ -162,6 +175,8 @@ Simulate a customer writing to you. Only a test key may call it, otherwise the A
 ```python
 client.test.inbound(from_="+77011234567", text={"body": "Hello"}, name="Aida")
 ```
+
+With `type="button_reply"` and `button_reply={"id": ..., "title": ...}` it taps the last buttons the test key sent that number. `list_reply` and `location` work the same way.
 
 ## With asyncio
 

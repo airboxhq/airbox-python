@@ -30,12 +30,25 @@ InboundMessage = TypedDict(
         "channel": str,
         "type": str,
         "text": Dict[str, str],
+        "voice": Dict[str, Any],
+        "audio": Dict[str, Any],
+        "image": Dict[str, Any],
+        "video": Dict[str, Any],
+        "document": Dict[str, Any],
+        "location": Dict[str, Any],
+        "button_reply": Dict[str, Any],
+        "list_reply": Dict[str, Any],
         "received_at": str,
         "free_text_until": Optional[str],
     },
     total=False,
 )
-"""A message the customer sent: the ``data`` of ``message.received``. Files come under ``voice``, ``audio``, ``image`` or ``video``."""
+"""A message the customer sent: the ``data`` of ``message.received``. ``type`` names the key that holds it.
+
+Files come under ``voice``, ``audio``, ``image``, ``video`` or ``document``. A tap on a button comes as
+``button_reply`` and a choice in a list as ``list_reply``, each with the ``reply_to`` it answers. A document, a
+location, a tap and a choice keep a label or title in ``text["body"]`` too.
+"""
 
 
 class Message(TypedDict, total=False):
