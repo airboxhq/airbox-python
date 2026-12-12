@@ -48,7 +48,7 @@ def signed(event, timestamp=None, secret=SECRET):
 
 
 def event(kind, data):
-    return {"type": kind, "timestamp": "2026-10-09T09:30:00+00:00", "workspace": WORKSPACE, "data": data}
+    return {"type": kind, "mode": "live", "timestamp": "2026-10-09T09:30:00+00:00", "workspace": WORKSPACE, "data": data}
 
 
 class WebhooksTest(unittest.TestCase):
@@ -62,6 +62,7 @@ class WebhooksTest(unittest.TestCase):
 
         self.assertIsInstance(result, WebhookTestEvent)
         self.assertEqual(result.type, "webhook.test")
+        self.assertIsNone(result.mode)
         self.assertEqual(result.data["message"], "Checking the webhook address. If this event arrived, everything is set up.")
         self.assertEqual(result.workspace, {"id": "0199c5e2-0d4b-7e21-a3f6-8c2b1e7d9a40", "name": "Smile Clinic"})
         self.refused(VECTOR_BODY, headers, SECRET)
@@ -79,6 +80,7 @@ class WebhooksTest(unittest.TestCase):
             result = verify_webhook(body, headers, SECRET)
             self.assertIs(type(result), cls)
             self.assertEqual(result.type, kind)
+            self.assertEqual(result.mode, "live")
             self.assertEqual(result.data, data)
             self.assertEqual(result.workspace, WORKSPACE)
             self.assertEqual(result.timestamp, "2026-10-09T09:30:00+00:00")

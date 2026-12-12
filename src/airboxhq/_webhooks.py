@@ -9,7 +9,7 @@ import os
 import re
 import time
 from dataclasses import dataclass
-from typing import Any, Dict, List, Mapping, Optional, TypedDict, Union
+from typing import Any, Dict, List, Literal, Mapping, Optional, TypedDict, Union
 
 
 
@@ -89,6 +89,11 @@ class WebhookTestData(TypedDict):
     message: str
 
 
+WebhookMode = Literal["test", "live"]
+"""``test`` for the simulator and the test event, ``live`` for real channels, so one address can hear both. ``mode`` is
+``None`` on events sent before 12 December 2026."""
+
+
 @dataclass(frozen=True)
 class WebhookEvent:
     """A verified webhook event. ``data`` is as the API sent it, typed by the subclass of the event's ``type``.
@@ -100,6 +105,7 @@ class WebhookEvent:
     timestamp: str
     workspace: Dict[str, str]
     data: Any
+    mode: Optional[WebhookMode] = None
 
 
 @dataclass(frozen=True)
@@ -196,7 +202,8 @@ def verify_webhook(
         raise WebhookVerificationError("The webhook body is not an event.")
 
     kind = _EVENTS.get(event["type"], WebhookEvent)
-    return kind(event["type"], str(event.get("timestamp", "")), event.get("workspace") or {}, event.get("data"))
+    mode = event.get("mode") if event.get("mode") in ("test", "live") else None
+    return kind(event["type"], str(event.get("timestamp", "")), event.get("workspace") or {}, event.get("data"), mode)
 
 
 class Webhooks:

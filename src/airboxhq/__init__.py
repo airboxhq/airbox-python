@@ -20,6 +20,7 @@ from ._webhooks import (
     MessageRefusedEvent,
     MessageStatusEvent,
     WebhookEvent,
+    WebhookMode,
     WebhookTestData,
     WebhookTestEvent,
     Webhooks,
@@ -41,6 +42,7 @@ __all__ = [
     "verify_webhook",
     "WebhookVerificationError",
     "WebhookEvent",
+    "WebhookMode",
     "MessageReceivedEvent",
     "MessageStatusEvent",
     "MessageRefusedEvent",
@@ -51,4 +53,4 @@ __all__ = [
     "Channel",
     "WebhookTestData",
 ]
-__version__ = "0.5.0"
+__version__ = "0.6.0"
