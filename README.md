@@ -134,8 +134,9 @@ A webhook that does not verify raises `WebhookVerificationError`, so answer 400.
 `ValueError`, because that is a mistake in your setup. A timestamp more than 300 seconds from your clock is refused.
 Pass `tolerance=600` to change it.
 
-The event has `type`, `mode`, `timestamp`, `workspace` and `data`. `mode` is `"test"` for the simulator and the test
-event, `"live"` for real channels, so one address can hear both, and `None` on events sent before 12 December 2026.
+The event has `id`, `type`, `mode`, `timestamp`, `workspace` and `data`. `id` is the `webhook-id` header, the same on
+every retry, so skip an id you have handled. `mode` is `"test"` for the simulator and the test event, `"live"` for real
+channels, so one address can hear both, and `None` on events sent before 12 December 2026.
 `data` is a dict as the API sends it. The classes:
 
 - `MessageReceivedEvent` for `message.received`, with an `InboundMessage` in `data`.

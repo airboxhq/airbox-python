@@ -98,7 +98,8 @@ WebhookMode = Literal["test", "live"]
 class WebhookEvent:
     """A verified webhook event. ``data`` is as the API sent it, typed by the subclass of the event's ``type``.
 
-    A ``type`` this version does not know comes back as this class, with ``data`` untouched.
+    A ``type`` this version does not know comes back as this class, with ``data`` untouched. ``id`` is the event's
+    ``webhook-id``, the same on every retry, so skip an id you have handled.
     """
 
     type: str
@@ -106,6 +107,7 @@ class WebhookEvent:
     workspace: Dict[str, str]
     data: Any
     mode: Optional[WebhookMode] = None
+    id: str = ""
 
 
 @dataclass(frozen=True)
@@ -203,7 +205,7 @@ def verify_webhook(
 
     kind = _EVENTS.get(event["type"], WebhookEvent)
     mode = event.get("mode") if event.get("mode") in ("test", "live") else None
-    return kind(event["type"], str(event.get("timestamp", "")), event.get("workspace") or {}, event.get("data"), mode)
+    return kind(event["type"], str(event.get("timestamp", "")), event.get("workspace") or {}, event.get("data"), mode, id_)
 
 
 class Webhooks:

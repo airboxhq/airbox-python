@@ -14,7 +14,7 @@ from typing import Any, BinaryIO, Callable, Dict, List, Optional, Tuple, Union
 from ._webhooks import Webhooks
 
 DEFAULT_BASE_URL = "https://api.airboxhq.dev/v1"
-VERSION = "0.6.0"
+VERSION = "0.7.0"
 
 
 class AirboxError(Exception):
