@@ -40,6 +40,8 @@ InboundMessage = TypedDict(
         "location": Dict[str, Any],
         "button_reply": Dict[str, Any],
         "list_reply": Dict[str, Any],
+        "reply_to": Optional[Dict[str, Optional[str]]],
+        "edited_at": Optional[str],
         "received_at": str,
         "free_text_until": Optional[str],
     },
@@ -53,7 +55,49 @@ location, a tap and a choice keep a label or title in ``text["body"]`` too.
 
 ``from`` is ``None`` for a WhatsApp customer whose number Meta does not show. Answer them with their ``user_id`` in
 ``to``. ``username`` is their WhatsApp username, ``None`` when they have none.
+
+``reply_to`` is ``None`` or the Instagram story the message answers, ``{"type": "story", "id": ..., "url": ...}`` with
+``url`` ``None`` when Meta sent none. ``edited_at`` is when the customer last edited the message, ``None`` when they
+never did, and ``text`` then holds the new text.
 """
+
+
+Reaction = TypedDict(
+    "Reaction",
+    {
+        "message_id": Optional[str],
+        "contact_id": str,
+        "from": Optional[str],
+        "user_id": Optional[str],
+        "username": Optional[str],
+        "channel": str,
+        "emoji": str,
+        "action": Literal["added", "removed"],
+        "reacted_at": str,
+    },
+)
+"""A customer reacted to a message or took the reaction back: the ``data`` of ``message.reaction``.
+
+``message_id`` is ``None`` when the message is not one we have. ``emoji`` is empty for a reaction taken back.
+"""
+
+
+Edit = TypedDict(
+    "Edit",
+    {
+        "id": str,
+        "contact_id": str,
+        "from": Optional[str],
+        "user_id": Optional[str],
+        "username": Optional[str],
+        "channel": str,
+        "text": str,
+        "edit_count": int,
+        "edited_at": str,
+    },
+)
+"""A customer edited a message: the ``data`` of ``message.edited``. ``id`` is the message that was edited and ``text``
+the new text."""
 
 
 class Message(TypedDict, total=False):
@@ -125,6 +169,20 @@ class MessageReceivedEvent(WebhookEvent):
 
 
 @dataclass(frozen=True)
+class MessageReactionEvent(WebhookEvent):
+    """A customer reacted to a message. ``data`` is a ``Reaction``."""
+
+    data: Reaction
+
+
+@dataclass(frozen=True)
+class MessageEditedEvent(WebhookEvent):
+    """A customer edited a message. ``data`` is an ``Edit``."""
+
+    data: Edit
+
+
+@dataclass(frozen=True)
 class MessageStatusEvent(WebhookEvent):
     """A message of the workspace changed status. ``data`` is a ``Message``."""
 
@@ -154,6 +212,8 @@ class WebhookTestEvent(WebhookEvent):
 
 _EVENTS = {
     "message.received": MessageReceivedEvent,
+    "message.reaction": MessageReactionEvent,
+    "message.edited": MessageEditedEvent,
     "message.status": MessageStatusEvent,
     "message.refused": MessageRefusedEvent,
     "channel.updated": ChannelUpdatedEvent,

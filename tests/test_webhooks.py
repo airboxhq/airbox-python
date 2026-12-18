@@ -12,6 +12,8 @@ from airboxhq import (
     Airbox,
     AsyncAirbox,
     ChannelUpdatedEvent,
+    MessageEditedEvent,
+    MessageReactionEvent,
     MessageReceivedEvent,
     MessageRefusedEvent,
     MessageStatusEvent,
@@ -71,6 +73,14 @@ class WebhooksTest(unittest.TestCase):
     def test_each_typed_event_parses_to_its_type(self):
         cases = {
             "message.received": (MessageReceivedEvent, {"id": "m1", "from": "+7701", "text": {"body": "Hi"}}),
+            "message.reaction": (
+                MessageReactionEvent,
+                {"message_id": "m1", "contact_id": "c1", "from": "+7701", "emoji": "x", "action": "added", "reacted_at": "t"},
+            ),
+            "message.edited": (
+                MessageEditedEvent,
+                {"id": "m1", "contact_id": "c1", "from": "+7701", "text": "New", "edit_count": 1, "edited_at": "t"},
+            ),
             "message.status": (MessageStatusEvent, {"id": "m2", "status": "delivered", "channel": "whatsapp"}),
             "message.refused": (MessageRefusedEvent, {"id": "m3", "status": "refused", "channel": "whatsapp"}),
             "channel.updated": (ChannelUpdatedEvent, {"channel": "whatsapp", "status": "connected"}),
@@ -86,6 +96,14 @@ class WebhooksTest(unittest.TestCase):
             self.assertEqual(result.data, data)
             self.assertEqual(result.workspace, WORKSPACE)
             self.assertEqual(result.timestamp, "2026-10-09T09:30:00+00:00")
+
+    def test_a_story_reply_and_an_edited_message_keep_reply_to_and_edited_at_as_sent(self):
+        data = {"id": "m1", "reply_to": {"type": "story", "id": "s1", "url": None}, "edited_at": "2026-10-09T09:31:00+00:00"}
+        body, headers = signed(event("message.received", data))
+        result = verify_webhook(body, headers, SECRET)
+
+        self.assertEqual(result.data["reply_to"], {"type": "story", "id": "s1", "url": None})
+        self.assertEqual(result.data["edited_at"], "2026-10-09T09:31:00+00:00")
 
     def test_an_unknown_type_gives_the_generic_event(self):
         body, headers = signed(event("invoice.paid", {"amount": 5}))

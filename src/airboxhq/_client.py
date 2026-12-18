@@ -14,7 +14,7 @@ from typing import Any, BinaryIO, Callable, Dict, List, Optional, Tuple, Union
 from ._webhooks import Webhooks
 
 DEFAULT_BASE_URL = "https://api.airboxhq.dev/v1"
-VERSION = "0.8.0"
+VERSION = "0.9.0"
 
 
 class AirboxError(Exception):
@@ -322,6 +322,10 @@ class Test:
 
         With ``type="button_reply"`` and ``button_reply={"id": ..., "title": ...}`` it taps the last buttons the test
         key sent that number. ``list_reply`` and ``location`` work the same way.
+
+        ``type="reaction"`` with ``reaction={"message_id": ..., "emoji": ..., "action": "added"}`` answers a reaction,
+        ``type="edit"`` with ``edit={"message_id": ..., "text": ...}`` an edit, and ``reply_to={"type": "story",
+        "id": ..., "url": ...}`` on a text makes it a reply to an Instagram story.
 
         ``from`` is a Python keyword, so pass it as ``from_="+77011234567"`` or ``**{"from": "+77011234567"}``. It takes a
         phone in E.164 or a WhatsApp ``user_id`` such as ``KZ.13491208655302741918``.

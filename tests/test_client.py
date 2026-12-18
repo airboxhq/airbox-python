@@ -75,11 +75,11 @@ class ClientTest(unittest.TestCase):
         self.assertEqual(seen["path"], "/api/v1" + path)
         self.assertEqual(seen["headers"]["authorization"], "Bearer key_test")
         self.assertEqual(seen["headers"]["accept"], "application/json")
-        self.assertEqual(seen["headers"]["user-agent"], "airbox-python/0.8.0")
+        self.assertEqual(seen["headers"]["user-agent"], "airbox-python/0.9.0")
 
     def test_version(self):
-        self.assertEqual(airboxhq.__version__, "0.8.0")
-        self.assertEqual(_client.VERSION, "0.8.0")
+        self.assertEqual(airboxhq.__version__, "0.9.0")
+        self.assertEqual(_client.VERSION, "0.9.0")
 
     def test_send_unchanged(self):
         reply(201, {"id": "m1"})
@@ -385,6 +385,27 @@ class ClientTest(unittest.TestCase):
     def test_test_inbound_from_underscore(self):
         self.client.test.inbound(from_="+7701", text={"body": "Hi"})
         self.assertEqual(self.json_body(), {"from": "+7701", "text": {"body": "Hi"}})
+
+    def test_test_inbound_reaction_edit_and_story_reply(self):
+        reply(201, {"message_id": "m1", "action": "added"})
+        out = self.client.test.inbound(
+            from_="+7701", type="reaction", reaction={"message_id": "m1", "emoji": "x", "action": "added"}
+        )
+        self.assertEqual(out["action"], "added")
+        self.assertEqual(
+            self.json_body(),
+            {"from": "+7701", "type": "reaction", "reaction": {"message_id": "m1", "emoji": "x", "action": "added"}},
+        )
+        reply(201, {"id": "m1", "edit_count": 1})
+        self.client.test.inbound(from_="+7701", type="edit", edit={"message_id": "m1", "text": "New"})
+        self.assertEqual(
+            self.json_body(), {"from": "+7701", "type": "edit", "edit": {"message_id": "m1", "text": "New"}}
+        )
+        reply(201, {"id": "m2", "reply_to": {"type": "story", "id": "s1", "url": None}})
+        self.client.test.inbound(from_="+7701", text={"body": "Hi"}, reply_to={"type": "story", "id": "s1"})
+        self.assertEqual(
+            self.json_body(), {"from": "+7701", "text": {"body": "Hi"}, "reply_to": {"type": "story", "id": "s1"}}
+        )
 
     def test_error_answer(self):
         reply(422, {"error": {"code": "outside_window", "message": "Use a template.", "request_id": "req_1"}})

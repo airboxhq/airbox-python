@@ -148,6 +148,8 @@ channels, so one address can hear both, and `None` on events sent before 12 Dece
 `data` is a dict as the API sends it. The classes:
 
 - `MessageReceivedEvent` for `message.received`, with an `InboundMessage` in `data`.
+- `MessageReactionEvent` for `message.reaction`, with a `Reaction` in `data`.
+- `MessageEditedEvent` for `message.edited`, with an `Edit` in `data`.
 - `MessageStatusEvent` and `MessageRefusedEvent` for `message.status` and `message.refused`, with a `Message`.
 - `ChannelUpdatedEvent` for `channel.updated`, with a `Channel`.
 - `WebhookTestEvent` for `webhook.test`, with `{"message": ...}`.
@@ -195,7 +197,9 @@ Simulate a customer writing to you. Only a test key may call it, otherwise the A
 client.test.inbound(from_="+77011234567", text={"body": "Hello"}, name="Aida")
 ```
 
-With `type="button_reply"` and `button_reply={"id": ..., "title": ...}` it taps the last buttons the test key sent that number. `list_reply` and `location` work the same way.
+With `type="button_reply"` and `button_reply={"id": ..., "title": ...}` it taps the last buttons the test key sent that number. `list_reply` and `location` work the same way. `type="reaction"` with `reaction={"message_id": ..., "emoji": ..., "action": "added"}` answers a reaction, `type="edit"` with `edit={"message_id": ..., "text": ...}` an edit, and `reply_to={"type": "story", "id": ..., "url": ...}` on a text makes it a story reply.
+
+A message from Instagram can answer a story, so `reply_to` on an `InboundMessage` is `{"type": "story", "id": ..., "url": ...}` or `None`, and `edited_at` is when the customer last edited it, `None` when they never did.
 
 ## With asyncio
 
