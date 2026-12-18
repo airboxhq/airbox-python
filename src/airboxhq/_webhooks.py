@@ -26,6 +26,8 @@ InboundMessage = TypedDict(
         "id": str,
         "contact_id": str,
         "from": Optional[str],
+        "user_id": Optional[str],
+        "username": Optional[str],
         "name": Optional[str],
         "channel": str,
         "type": str,
@@ -48,6 +50,9 @@ InboundMessage = TypedDict(
 Files come under ``voice``, ``audio``, ``image``, ``video`` or ``document``. A tap on a button comes as
 ``button_reply`` and a choice in a list as ``list_reply``, each with the ``reply_to`` it answers. A document, a
 location, a tap and a choice keep a label or title in ``text["body"]`` too.
+
+``from`` is ``None`` for a WhatsApp customer whose number Meta does not show. Answer them with their ``user_id`` in
+``to``. ``username`` is their WhatsApp username, ``None`` when they have none.
 """
 
 
@@ -56,6 +61,8 @@ class Message(TypedDict, total=False):
 
     id: str
     to: Optional[str]
+    user_id: Optional[str]
+    username: Optional[str]
     contact_id: Optional[str]
     channel: str
     type: str

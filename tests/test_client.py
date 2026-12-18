@@ -75,11 +75,11 @@ class ClientTest(unittest.TestCase):
         self.assertEqual(seen["path"], "/api/v1" + path)
         self.assertEqual(seen["headers"]["authorization"], "Bearer key_test")
         self.assertEqual(seen["headers"]["accept"], "application/json")
-        self.assertEqual(seen["headers"]["user-agent"], "airbox-python/0.7.0")
+        self.assertEqual(seen["headers"]["user-agent"], "airbox-python/0.8.0")
 
     def test_version(self):
-        self.assertEqual(airboxhq.__version__, "0.7.0")
-        self.assertEqual(_client.VERSION, "0.7.0")
+        self.assertEqual(airboxhq.__version__, "0.8.0")
+        self.assertEqual(_client.VERSION, "0.8.0")
 
     def test_send_unchanged(self):
         reply(201, {"id": "m1"})
@@ -108,6 +108,17 @@ class ClientTest(unittest.TestCase):
         self.assertEqual(
             self.json_body(), {"to": "+7701", "channel": "auto", "type": "text", "text": {"body": "Hello"}}
         )
+
+    def test_a_whatsapp_user_id_goes_in_to_as_given_and_test_inbound_takes_one(self):
+        reply(201, {"id": "m3", "user_id": "KZ.13491208655302741918", "username": None})
+        out = self.client.messages.send_text(to="KZ.13491208655302741918", body="Hi")
+        self.assertEqual(self.json_body()["to"], "KZ.13491208655302741918")
+        self.assertEqual(out["user_id"], "KZ.13491208655302741918")
+        self.assertIsNone(out["username"])
+        reply(201, {"id": "i1"})
+        self.client.test.inbound(from_="KZ.13491208655302741918", text={"body": "Hello"})
+        self.check_json_call("POST", "/test/inbound")
+        self.assertEqual(self.json_body()["from"], "KZ.13491208655302741918")
 
     def test_send_text_without_key_has_no_header(self):
         self.client.messages.send_text(to="+7701", body="Hi", channel="instagram")

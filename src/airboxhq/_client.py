@@ -14,7 +14,7 @@ from typing import Any, BinaryIO, Callable, Dict, List, Optional, Tuple, Union
 from ._webhooks import Webhooks
 
 DEFAULT_BASE_URL = "https://api.airboxhq.dev/v1"
-VERSION = "0.7.0"
+VERSION = "0.8.0"
 
 
 class AirboxError(Exception):
@@ -44,7 +44,8 @@ class Messages:
         """Send any message, the body as the API takes it.
 
         Pass the body of ``POST /v1/messages`` as keyword arguments: ``to``, ``channel``, ``type`` and its content.
-        The same ``idempotency_key`` never sends twice.
+        ``to`` is a phone in E.164 or a WhatsApp ``user_id`` on WhatsApp, and the ``from`` of the customer's message on
+        Instagram. The same ``idempotency_key`` never sends twice.
         """
         return self._client.request("POST", "/messages", params, _headers(idempotency_key))
 
@@ -322,7 +323,8 @@ class Test:
         With ``type="button_reply"`` and ``button_reply={"id": ..., "title": ...}`` it taps the last buttons the test
         key sent that number. ``list_reply`` and ``location`` work the same way.
 
-        ``from`` is a Python keyword, so pass it as ``from_="+77011234567"`` or ``**{"from": "+77011234567"}``.
+        ``from`` is a Python keyword, so pass it as ``from_="+77011234567"`` or ``**{"from": "+77011234567"}``. It takes a
+        phone in E.164 or a WhatsApp ``user_id`` such as ``KZ.13491208655302741918``.
         """
         if "from_" in params:
             params["from"] = params.pop("from_")

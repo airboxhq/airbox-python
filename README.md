@@ -40,6 +40,14 @@ print(data)
 
 `channel` defaults to `"auto"`, which replies on the channel the customer last wrote on. The same `idempotency_key` within 24 hours never sends twice.
 
+`to` takes a phone in E.164, a WhatsApp `user_id` such as `KZ.13491208655302741918` or an Instagram id. A WhatsApp customer who shares no number has `from` as `None` on their message and a `user_id` to answer by:
+
+```python
+client.messages.send_text(to=message["user_id"], body="Thanks, we got it")
+```
+
+A `user_id` that has not written yet gets `recipient_unknown`, and a message that needs a phone, such as an authentication template, gets `phone_required`.
+
 Images, video, audio, voice and documents take a `url` or the `media_id` of an upload. Images, video and documents take a `caption` too, and a document a `filename`.
 
 ```python
