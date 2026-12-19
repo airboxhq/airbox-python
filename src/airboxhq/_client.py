@@ -11,10 +11,21 @@ import urllib.parse
 import urllib.request
 from typing import Any, BinaryIO, Callable, Dict, List, Optional, Tuple, Union
 
+from ._models import (
+    Account,
+    ConnectLink,
+    ConnectLinkBusiness,
+    ConnectLinkLanguage,
+    ConnectLinkPhone,
+    CreatedWorkspace,
+    CurrentWorkspace,
+    WorkspaceDetail,
+    WorkspaceState,
+)
 from ._webhooks import Webhooks
 
 DEFAULT_BASE_URL = "https://api.airboxhq.dev/v1"
-VERSION = "0.9.0"
+VERSION = "0.10.0"
 
 
 class AirboxError(Exception):
@@ -336,23 +347,106 @@ class Test:
 
 
 
-class Airbox:
-    """The Airbox API client. Make it with your API key, then call its resources: ``client.messages.send(...)``."""
+class ConnectLinks:
+    """The connect link of the workspace: one page where a client connects WhatsApp and Instagram."""
 
-    def __init__(self, api_key: Optional[str] = None, *, base_url: Optional[str] = None, timeout: float = 30) -> None:
-        key = api_key or os.environ.get("AIRBOX_API_KEY")
-        if not key:
-            raise ValueError("An API key is required.")
+    def __init__(self, client: "_Http") -> None:
+        self._client = client
+
+    def create(
+        self,
+        *,
+        language: Optional[ConnectLinkLanguage] = None,
+        phone: Optional[ConnectLinkPhone] = None,
+        business: Optional[ConnectLinkBusiness] = None,
+        idempotency_key: Optional[str] = None,
+    ) -> ConnectLink:
+        """Make the link and replace the open one. A live key only.
+
+        The same ``idempotency_key`` within 24 hours returns the first link. Params you leave out are not sent.
+        """
+        body = _compact({"language": language, "phone": phone, "business": business})
+        return self._client.request("POST", "/connect_link", body, _headers(idempotency_key))
+
+    def get(self) -> ConnectLink:
+        """The open link with the channels already connected through it. ``not_found`` when none is open."""
+        return self._client.request("GET", "/connect_link")
+
+    def revoke(self) -> None:
+        """Close the open link. Channels already connected stay. Asking again changes nothing."""
+        self._client.request("DELETE", "/connect_link")
+
+
+class Workspace:
+    """The workspace the key works in."""
+
+    def __init__(self, client: "Airbox") -> None:
+        self._client = client
+
+    def get(self) -> CurrentWorkspace:
+        """The workspace and the steps left before it goes live."""
+        return self._client.request("GET", "/workspace")
+
+
+class AccountConnectLinks:
+    """The connect link of one of the account's workspaces. No live key is needed first."""
+
+    def __init__(self, client: "AirboxAccount") -> None:
+        self._client = client
+
+    def create(
+        self,
+        workspace_id: str,
+        *,
+        language: Optional[ConnectLinkLanguage] = None,
+        phone: Optional[ConnectLinkPhone] = None,
+        business: Optional[ConnectLinkBusiness] = None,
+        idempotency_key: Optional[str] = None,
+    ) -> ConnectLink:
+        """Make the workspace's link and replace the open one, with the params of ``client.connect_link.create``."""
+        body = _compact({"language": language, "phone": phone, "business": business})
+        return self._client.request("POST", _connect_link_path(workspace_id), body, _headers(idempotency_key))
+
+    def get(self, workspace_id: str) -> ConnectLink:
+        """The workspace's open link. ``not_found`` when none is open."""
+        return self._client.request("GET", _connect_link_path(workspace_id))
+
+    def revoke(self, workspace_id: str) -> None:
+        """Close the workspace's open link. Asking again changes nothing."""
+        self._client.request("DELETE", _connect_link_path(workspace_id))
+
+
+class Workspaces:
+    """The workspaces the account runs on the API plan."""
+
+    def __init__(self, client: "AirboxAccount") -> None:
+        self._client = client
+
+    def list(self) -> List[WorkspaceState]:
+        """Every workspace of the account with what is left before it goes live."""
+        return self._client.request("GET", "/account/workspaces").get("data", [])
+
+    def get(self, id: str) -> WorkspaceDetail:
+        """One workspace with its channels. ``workspace_not_found`` for any other workspace."""
+        return self._client.request("GET", "/account/workspaces/" + urllib.parse.quote(id, safe=""))
+
+    def create(self, name: str, *, idempotency_key: Optional[str] = None) -> CreatedWorkspace:
+        """Make a workspace for a new client.
+
+        The answer's ``keys`` holds the workspace's ``live`` and ``test`` keys, shown this once. A retry with the same
+        ``idempotency_key`` and name makes no second workspace and answers it without ``keys``, so keep the keys from
+        the first answer.
+        """
+        return self._client.request("POST", "/account/workspaces", {"name": name}, _headers(idempotency_key))
+
+
+class _Http:
+    """Sends the requests of a client."""
+
+    def __init__(self, key: str, base_url: Optional[str], timeout: float) -> None:
         self._api_key = key
         self._base_url = (base_url or os.environ.get("AIRBOX_BASE_URL") or DEFAULT_BASE_URL).rstrip("/")
         self._timeout = timeout
-        self.messages = Messages(self)
-        self.templates = Templates(self)
-        self.media = Media(self)
-        self.contacts = Contacts(self)
-        self.channels = Channels(self)
-        self.test = Test(self)
-        self.webhooks = Webhooks()
 
     def request(
         self,
@@ -402,11 +496,59 @@ class Airbox:
         except urllib.error.URLError as unreachable:
             raise AirboxError("network_error", str(unreachable.reason)) from None
 
-    def __enter__(self) -> "Airbox":
+    def __enter__(self) -> "_Http":
         return self
 
     def __exit__(self, *exc: object) -> None:
         return None
+
+
+class Airbox(_Http):
+    """The Airbox API client. Make it with your API key, then call its resources: ``client.messages.send(...)``."""
+
+    def __init__(self, api_key: Optional[str] = None, *, base_url: Optional[str] = None, timeout: float = 30) -> None:
+        key = api_key or os.environ.get("AIRBOX_API_KEY")
+        if not key:
+            raise ValueError("An API key is required.")
+        if key.startswith("abx_acct_"):
+            raise ValueError("This is an account key. Use AirboxAccount for an account key.")
+        super().__init__(key, base_url, timeout)
+        self.messages = Messages(self)
+        self.templates = Templates(self)
+        self.media = Media(self)
+        self.contacts = Contacts(self)
+        self.channels = Channels(self)
+        self.connect_link = ConnectLinks(self)
+        self.workspace = Workspace(self)
+        self.test = Test(self)
+        self.webhooks = Webhooks()
+
+    def __enter__(self) -> "Airbox":
+        return self
+
+
+class AirboxAccount(_Http):
+    """The Airbox account client. Make it with an account key, ``abx_acct_...``, to set up workspaces.
+
+    It sends no messages: use ``Airbox`` with a workspace key for that. The key defaults to ``AIRBOX_ACCOUNT_KEY``.
+    """
+
+    def __init__(self, api_key: Optional[str] = None, *, base_url: Optional[str] = None, timeout: float = 30) -> None:
+        key = api_key or os.environ.get("AIRBOX_ACCOUNT_KEY")
+        if not key:
+            raise ValueError("An account key is required.")
+        if key.startswith(("abx_live_", "abx_test_")):
+            raise ValueError("This is a workspace key. Use Airbox for a workspace key.")
+        super().__init__(key, base_url, timeout)
+        self.workspaces = Workspaces(self)
+        self.connect_link = AccountConnectLinks(self)
+
+    def get(self) -> Account:
+        """The account: its id, name, how many workspaces it runs on the API plan and its webhook."""
+        return self.request("GET", "/account")
+
+    def __enter__(self) -> "AirboxAccount":
+        return self
 
 
 class _AsyncResource:
@@ -441,6 +583,8 @@ class AsyncAirbox:
         self.media = _AsyncResource(self._client.media)
         self.contacts = _AsyncResource(self._client.contacts)
         self.channels = _AsyncResource(self._client.channels)
+        self.connect_link = _AsyncResource(self._client.connect_link)
+        self.workspace = _AsyncResource(self._client.workspace)
         self.test = _AsyncResource(self._client.test)
         self.webhooks = self._client.webhooks
 
@@ -449,6 +593,32 @@ class AsyncAirbox:
 
     async def __aexit__(self, *exc: object) -> None:
         return None
+
+
+class AsyncAirboxAccount:
+    """The account client for asyncio: ``async with AsyncAirboxAccount(api_key=...) as account``.
+
+    Every resource and call of ``AirboxAccount`` is here, awaited: ``await account.workspaces.list()``.
+    """
+
+    def __init__(self, api_key: Optional[str] = None, *, base_url: Optional[str] = None, timeout: float = 30) -> None:
+        self._client = AirboxAccount(api_key, base_url=base_url, timeout=timeout)
+        self.workspaces = _AsyncResource(self._client.workspaces)
+        self.connect_link = _AsyncResource(self._client.connect_link)
+
+    async def get(self) -> Account:
+        """The account, as ``AirboxAccount.get``."""
+        return await asyncio.to_thread(self._client.get)
+
+    async def __aenter__(self) -> "AsyncAirboxAccount":
+        return self
+
+    async def __aexit__(self, *exc: object) -> None:
+        return None
+
+
+def _connect_link_path(workspace_id: str) -> str:
+    return "/account/workspaces/" + urllib.parse.quote(workspace_id, safe="") + "/connect_link"
 
 
 def _consent_path(phone: str) -> str:

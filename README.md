@@ -201,6 +201,57 @@ With `type="button_reply"` and `button_reply={"id": ..., "title": ...}` it taps 
 
 A message from Instagram can answer a story, so `reply_to` on an `InboundMessage` is `{"type": "story", "id": ..., "url": ...}` or `None`, and `edited_at` is when the customer last edited it, `None` when they never did.
 
+## Connect link
+
+```python
+link = client.connect_link.create(
+    language="en",
+    phone={"display_name": "Smile Clinic", "category": "HEALTH", "description": "Dental clinic in Almaty"},
+    business={"name": "Smile Clinic LLP", "email": "hello@smile.kz", "website": "https://smile.kz", "country": "KZ"},
+    idempotency_key="client-1042",
+)
+print(link["url"], link["expires_at"], link["connected_channels"])
+
+open_link = client.connect_link.get()
+client.connect_link.revoke()
+```
+
+Send the `url` to your client. They connect WhatsApp and Instagram on that page, and `channel.updated` tells you when a channel connects. The link works for 7 days and replaces the open one. It needs a live key. `get` raises `not_found` when no link is open, and `revoke` returns `None`. The same `idempotency_key` within 24 hours returns the first link. Meta takes `phone["display_name"]`, `phone["category"]` and `phone["description"]` together, so send all three or none.
+
+## Workspace
+
+```python
+current = client.workspace.get()
+print(current["workspace"]["name"], current["live"], [s for s in current["to_go_live"] if not s["done"]])
+```
+
+The workspace the key works in and the steps left before it goes live.
+
+## Account key
+
+An account key, `abx_acct_...`, sets up workspaces and their connect links for your clients. It sends no messages. `AirboxAccount` takes it and `Airbox` refuses it, the other way round for a workspace key. The key defaults to `AIRBOX_ACCOUNT_KEY`.
+
+```python
+import os
+
+from airboxhq import AirboxAccount
+
+account = AirboxAccount(os.environ["AIRBOX_ACCOUNT_KEY"])
+
+me = account.get()
+workspaces = account.workspaces.list()
+workspace = account.workspaces.get(workspaces[0]["id"])
+
+created = account.workspaces.create("Smile Clinic", idempotency_key="client-1042")
+print(created["keys"]["live"]["key"], created["keys"]["test"]["key"])
+
+link = account.connect_link.create(created["id"], language="en", idempotency_key="client-1042")
+account.connect_link.get(created["id"])
+account.connect_link.revoke(created["id"])
+```
+
+`keys` holds the workspace's live and test keys, shown this once. A retry with the same `idempotency_key` and name makes no second workspace and answers it without `keys`, so keep the keys from the first answer. The connect link takes the same params and returns the same `ConnectLink` as the workspace client, with no live key needed first. `AsyncAirboxAccount` is the same for asyncio.
+
 ## With asyncio
 
 ```python
@@ -233,6 +284,8 @@ try:
 except AirboxError as error:
     print(error.code, error.request_id)
 ```
+
+A workspace key on an account call raises `account_key_required`, and an account key on a workspace call `workspace_key_required`.
 
 ## License
 

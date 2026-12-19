@@ -8,9 +8,10 @@ import tempfile
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from unittest import mock
 
 import airboxhq
-from airboxhq import Airbox, AirboxError, AsyncAirbox
+from airboxhq import Airbox, AirboxAccount, AirboxError, AsyncAirbox, AsyncAirboxAccount
 from airboxhq import _client
 
 
@@ -46,6 +47,19 @@ def reply(status=200, data=None, kind="application/json"):
     Handler.answer = (status, kind, body)
 
 
+LINK = {
+    "url": "https://connect.test/c/abc",
+    "expires_at": "2026-12-26T10:00:00+00:00",
+    "connected_channels": ["whatsapp"],
+    "created_at": "2026-12-19T10:00:00+00:00",
+}
+PARAMS = {
+    "language": "ru",
+    "phone": {"display_name": "Smile", "category": "HEALTH", "description": "Dental clinic"},
+    "business": {"name": "Smile LLP", "email": "a@b.kz", "website": "https://b.kz", "country": "KZ"},
+}
+
+
 class ClientTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -75,11 +89,11 @@ class ClientTest(unittest.TestCase):
         self.assertEqual(seen["path"], "/api/v1" + path)
         self.assertEqual(seen["headers"]["authorization"], "Bearer key_test")
         self.assertEqual(seen["headers"]["accept"], "application/json")
-        self.assertEqual(seen["headers"]["user-agent"], "airbox-python/0.9.0")
+        self.assertEqual(seen["headers"]["user-agent"], "airbox-python/0.10.0")
 
     def test_version(self):
-        self.assertEqual(airboxhq.__version__, "0.9.0")
-        self.assertEqual(_client.VERSION, "0.9.0")
+        self.assertEqual(airboxhq.__version__, "0.10.0")
+        self.assertEqual(_client.VERSION, "0.10.0")
 
     def test_send_unchanged(self):
         reply(201, {"id": "m1"})
@@ -428,7 +442,7 @@ class ClientTest(unittest.TestCase):
 
     def test_async_mirrors_every_call(self):
         async_client = AsyncAirbox("key_test", base_url=self.url)
-        for resource in ("messages", "templates", "media", "contacts", "channels", "test"):
+        for resource in ("messages", "templates", "media", "contacts", "channels", "connect_link", "workspace", "test"):
             public = [n for n in dir(getattr(self.client, resource)) if not n.startswith("_")]
             self.assertTrue(public)
             for name in public:
@@ -459,6 +473,187 @@ class ClientTest(unittest.TestCase):
 
         with self.assertRaises(AirboxError):
             asyncio.run(run())
+
+
+    def test_connect_link_create(self):
+        reply(201, LINK)
+        out = self.client.connect_link.create(**PARAMS, idempotency_key="client-1042")
+        self.assertEqual(out, LINK)
+        self.assertEqual(out["connected_channels"], ["whatsapp"])
+        self.check_json_call("POST", "/connect_link")
+        self.assertEqual(self.last()["headers"]["idempotency-key"], "client-1042")
+        self.assertEqual(self.last()["headers"]["content-type"], "application/json")
+        self.assertEqual(self.json_body(), PARAMS)
+
+    def test_connect_link_create_without_params(self):
+        reply(201, LINK)
+        self.client.connect_link.create()
+        self.assertEqual(self.json_body(), {})
+        self.assertNotIn("idempotency-key", self.last()["headers"])
+
+    def test_connect_link_get_and_revoke(self):
+        reply(200, LINK)
+        self.assertEqual(self.client.connect_link.get()["url"], LINK["url"])
+        self.check_json_call("GET", "/connect_link")
+        reply(204, b"")
+        self.assertIsNone(self.client.connect_link.revoke())
+        self.assertEqual(self.last()["method"], "DELETE")
+        self.assertEqual(self.last()["path"], "/api/v1/connect_link")
+
+    def test_workspace_get(self):
+        body = {
+            "workspace": {"id": "w1", "name": "Smile Clinic"},
+            "claim_by": None,
+            "live": False,
+            "to_go_live": [{"step": "webhook", "by": "person", "done": True, "title": "Set", "description": "Set it."}],
+        }
+        reply(200, body)
+        out = self.client.workspace.get()
+        self.assertEqual(out["workspace"]["name"], "Smile Clinic")
+        self.assertIsNone(out["claim_by"])
+        self.assertEqual(out["to_go_live"][0]["step"], "webhook")
+        self.check_json_call("GET", "/workspace")
+
+    def test_workspace_client_refuses_an_account_key(self):
+        with self.assertRaisesRegex(ValueError, "Use AirboxAccount for an account key"):
+            Airbox("abx_acct_1")
+
+    def test_async_connect_link_and_workspace(self):
+        async def run():
+            async with AsyncAirbox("key_test", base_url=self.url) as client:
+                reply(201, LINK)
+                link = await client.connect_link.create(language="en", idempotency_key="a1")
+                reply(200, {"workspace": {"id": "w1", "name": "X"}, "claim_by": None, "live": False, "to_go_live": []})
+                return link, await client.workspace.get()
+
+        link, current = asyncio.run(run())
+        self.assertEqual(link["url"], LINK["url"])
+        self.assertEqual(current["workspace"]["id"], "w1")
+
+
+class AccountTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server = HTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+        cls.url = "http://127.0.0.1:%d/api/v1" % cls.server.server_port
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+
+    def setUp(self):
+        Handler.seen = []
+        reply(200, {})
+        self.account = AirboxAccount("abx_acct_1", base_url=self.url)
+
+    def last(self):
+        return Handler.seen[-1]
+
+    def json_body(self):
+        return json.loads(self.last()["body"])
+
+    def check_call(self, method, path):
+        seen = self.last()
+        self.assertEqual(seen["method"], method)
+        self.assertEqual(seen["path"], "/api/v1" + path)
+        self.assertEqual(seen["headers"]["authorization"], "Bearer abx_acct_1")
+        self.assertEqual(seen["headers"]["accept"], "application/json")
+        self.assertEqual(seen["headers"]["user-agent"], "airbox-python/0.10.0")
+
+    def test_account_get(self):
+        body = {"id": "a1", "name": "Zerno", "created_at": "2026-10-09T09:30:00+00:00", "workspaces": 2, "webhook": {"url": None, "events": []}}
+        reply(200, body)
+        out = self.account.get()
+        self.assertEqual(out["workspaces"], 2)
+        self.assertIsNone(out["webhook"]["url"])
+        self.check_call("GET", "/account")
+
+    def test_workspaces_list_and_get(self):
+        state = {"id": "w1", "name": "Smile", "live": False, "to_go_live": []}
+        reply(200, {"data": [state]})
+        self.assertEqual(self.account.workspaces.list(), [state])
+        self.check_call("GET", "/account/workspaces")
+        reply(200, {**state, "channels": []})
+        out = self.account.workspaces.get("a/b")
+        self.assertEqual(out["channels"], [])
+        self.check_call("GET", "/account/workspaces/a%2Fb")
+
+    def test_workspaces_create_shows_the_keys_once(self):
+        def key(mode):
+            return {"id": "k_" + mode, "name": mode, "mode": mode, "key": f"abx_{mode}_secret", "created_at": "2026-12-19T10:00:00+00:00"}
+
+        reply(201, {"id": "w1", "name": "Smile", "live": False, "to_go_live": [], "keys": {"live": key("live"), "test": key("test")}})
+        created = self.account.workspaces.create("Smile", idempotency_key="client-1042")
+        self.check_call("POST", "/account/workspaces")
+        self.assertEqual(self.last()["headers"]["idempotency-key"], "client-1042")
+        self.assertEqual(self.last()["headers"]["content-type"], "application/json")
+        self.assertEqual(self.json_body(), {"name": "Smile"})
+        self.assertEqual(created["keys"]["live"]["key"], "abx_live_secret")
+        self.assertEqual(created["keys"]["test"]["mode"], "test")
+        reply(201, {"id": "w1", "name": "Smile", "live": False, "to_go_live": []})
+        replayed = self.account.workspaces.create("Smile", idempotency_key="client-1042")
+        self.assertNotIn("keys", replayed)
+
+    def test_connect_link_by_workspace(self):
+        reply(201, LINK)
+        out = self.account.connect_link.create("w/1", language="en", phone=PARAMS["phone"], idempotency_key="k9")
+        self.assertEqual(out["expires_at"], LINK["expires_at"])
+        self.check_call("POST", "/account/workspaces/w%2F1/connect_link")
+        self.assertEqual(self.last()["headers"]["idempotency-key"], "k9")
+        self.assertEqual(self.json_body(), {"language": "en", "phone": PARAMS["phone"]})
+        reply(200, LINK)
+        self.account.connect_link.get("w/1")
+        self.check_call("GET", "/account/workspaces/w%2F1/connect_link")
+        reply(204, b"")
+        self.assertIsNone(self.account.connect_link.revoke("w/1"))
+        self.check_call("DELETE", "/account/workspaces/w%2F1/connect_link")
+
+    def test_constructor_refusals(self):
+        for key in ("abx_live_1", "abx_test_1"):
+            with self.assertRaisesRegex(ValueError, "Use Airbox for a workspace key"):
+                AirboxAccount(key)
+        with mock.patch.dict(os.environ, {}, clear=True):
+            with self.assertRaisesRegex(ValueError, "An account key is required"):
+                AirboxAccount()
+
+    def test_key_from_the_environment(self):
+        with mock.patch.dict(os.environ, {"AIRBOX_ACCOUNT_KEY": "abx_acct_env"}):
+            AirboxAccount(base_url=self.url).get()
+        self.assertEqual(self.last()["headers"]["authorization"], "Bearer abx_acct_env")
+
+    def test_wrong_key_codes_are_readable(self):
+        reply(403, {"error": {"code": "account_key_required", "message": "Use an account key.", "request_id": "req_2"}})
+        with self.assertRaises(AirboxError) as caught:
+            Airbox("key_test", base_url=self.url).request("GET", "/account")
+        self.assertEqual((caught.exception.code, caught.exception.status), ("account_key_required", 403))
+        reply(403, {"error": {"code": "workspace_key_required", "message": "Use a workspace key.", "request_id": "req_3"}})
+        with self.assertRaises(AirboxError) as caught:
+            self.account.get()
+        self.assertEqual(caught.exception.code, "workspace_key_required")
+        self.assertEqual(caught.exception.request_id, "req_3")
+
+    def test_async_mirrors_every_call(self):
+        async_account = AsyncAirboxAccount("abx_acct_1", base_url=self.url)
+        self.assertTrue(inspect.iscoroutinefunction(async_account.get))
+        for resource in ("workspaces", "connect_link"):
+            public = [n for n in dir(getattr(self.account, resource)) if not n.startswith("_")]
+            self.assertTrue(public)
+            for name in public:
+                self.assertTrue(inspect.iscoroutinefunction(getattr(getattr(async_account, resource), name)), f"{resource}.{name}")
+
+    def test_async_calls(self):
+        async def run():
+            async with AsyncAirboxAccount("abx_acct_1", base_url=self.url) as account:
+                reply(200, {"data": [{"id": "w1"}]})
+                listed = await account.workspaces.list()
+                reply(204, b"")
+                await account.connect_link.revoke("w1")
+                return listed
+
+        self.assertEqual(asyncio.run(run()), [{"id": "w1"}])
+        self.assertEqual(self.last()["method"], "DELETE")
 
 
 if __name__ == "__main__":
