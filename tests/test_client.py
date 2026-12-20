@@ -89,11 +89,11 @@ class ClientTest(unittest.TestCase):
         self.assertEqual(seen["path"], "/api/v1" + path)
         self.assertEqual(seen["headers"]["authorization"], "Bearer key_test")
         self.assertEqual(seen["headers"]["accept"], "application/json")
-        self.assertEqual(seen["headers"]["user-agent"], "airbox-python/0.10.0")
+        self.assertEqual(seen["headers"]["user-agent"], "airbox-python/0.11.0")
 
     def test_version(self):
-        self.assertEqual(airboxhq.__version__, "0.10.0")
-        self.assertEqual(_client.VERSION, "0.10.0")
+        self.assertEqual(airboxhq.__version__, "0.11.0")
+        self.assertEqual(_client.VERSION, "0.11.0")
 
     def test_send_unchanged(self):
         reply(201, {"id": "m1"})
@@ -560,7 +560,7 @@ class AccountTest(unittest.TestCase):
         self.assertEqual(seen["path"], "/api/v1" + path)
         self.assertEqual(seen["headers"]["authorization"], "Bearer abx_acct_1")
         self.assertEqual(seen["headers"]["accept"], "application/json")
-        self.assertEqual(seen["headers"]["user-agent"], "airbox-python/0.10.0")
+        self.assertEqual(seen["headers"]["user-agent"], "airbox-python/0.11.0")
 
     def test_account_get(self):
         body = {"id": "a1", "name": "Zerno", "created_at": "2026-10-09T09:30:00+00:00", "workspaces": 2, "webhook": {"url": None, "events": []}}
@@ -569,6 +569,15 @@ class AccountTest(unittest.TestCase):
         self.assertEqual(out["workspaces"], 2)
         self.assertIsNone(out["webhook"]["url"])
         self.check_call("GET", "/account")
+
+    def test_account_get_with_and_without_a_balance(self):
+        body = {"id": "a1", "name": "Zerno", "created_at": "2026-10-09T09:30:00+00:00", "workspaces": 2, "webhook": {"url": None, "events": []}}
+        reply(200, body)
+        self.assertIsNone(self.account.get().get("balance"))
+        reply(200, {**body, "balance": {"amount": 499000, "currency": "KZT"}})
+        out = self.account.get()
+        self.assertEqual(out["balance"]["amount"], 499000)
+        self.assertEqual(out["balance"]["currency"], "KZT")
 
     def test_workspaces_list_and_get(self):
         state = {"id": "w1", "name": "Smile", "live": False, "to_go_live": []}

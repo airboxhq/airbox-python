@@ -19,6 +19,7 @@ from ._client import (
 )
 from ._models import (
     Account,
+    AccountBalance,
     AccountWebhook,
     ConnectLink,
     ConnectLinkBusiness,
@@ -90,6 +91,7 @@ __all__ = [
     "Channel",
     "WebhookTestData",
     "Account",
+    "AccountBalance",
     "AccountWebhook",
     "ConnectLink",
     "ConnectLinkBusiness",
@@ -105,4 +107,4 @@ __all__ = [
     "WorkspaceKeys",
     "WorkspaceState",
 ]
-__version__ = "0.10.0"
+__version__ = "0.11.0"

@@ -25,7 +25,7 @@ from ._models import (
 from ._webhooks import Webhooks
 
 DEFAULT_BASE_URL = "https://api.airboxhq.dev/v1"
-VERSION = "0.10.0"
+VERSION = "0.11.0"
 
 
 class AirboxError(Exception):

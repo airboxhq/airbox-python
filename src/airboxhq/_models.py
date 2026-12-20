@@ -140,9 +140,14 @@ class AccountWebhook(TypedDict):
     events: List[str]
 
 
-class Account(TypedDict):
-    """The account an account key belongs to."""
+class AccountBalance(TypedDict):
+    amount: int
+    """In the currency's minor units."""
+    currency: str
+    """Such as ``"KZT"``."""
 
+
+class _AccountRequired(TypedDict):
     id: str
     name: str
     created_at: str
@@ -152,8 +157,16 @@ class Account(TypedDict):
     """The one webhook address the account's workspaces share. ``url`` is ``None`` until one is set."""
 
 
+class Account(_AccountRequired, total=False):
+    """The account an account key belongs to."""
+
+    balance: Optional[AccountBalance]
+    """The account's balance, only while the wallet is on. Absent, or ``None``, otherwise."""
+
+
 __all__ = [
     "Account",
+    "AccountBalance",
     "AccountWebhook",
     "ConnectLink",
     "ConnectLinkBusiness",
