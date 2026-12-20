@@ -6,6 +6,8 @@ The [docs](https://airboxhq.dev/docs) cover the API, [this SDK's page](https://a
 
 Every call of the API, grouped by resource: messages, templates, media, contacts, channels, test and webhooks.
 
+Start with the [quickstart](https://airboxhq.dev/docs/quickstart), test it on the simulator with [test mode](https://airboxhq.dev/docs/test-mode), and read [going live](https://airboxhq.dev/docs/going-live) before a client sends real messages.
+
 ## Install
 
 ```bash
@@ -27,6 +29,8 @@ client = Airbox(api_key=os.environ["AIRBOX_API_KEY"])
 The key falls back to `AIRBOX_API_KEY` when you leave it out. A test key sends to the simulator, so you can try every call before connecting a number.
 
 ## Messages
+
+See [Sending messages](https://airboxhq.dev/docs/sending).
 
 ```python
 data = client.messages.send_text(
@@ -79,6 +83,8 @@ print(message["status"])
 
 ## Templates
 
+See [Templates](https://airboxhq.dev/docs/templates).
+
 A template is how you write first, outside the 24 hour window.
 
 ```python
@@ -96,6 +102,8 @@ client.templates.send(
 
 ## Media
 
+See [Media](https://airboxhq.dev/docs/media).
+
 ```python
 uploaded = client.media.upload("receipt.pdf")
 client.messages.send_image(to="+77011234567", media_id=uploaded["id"])
@@ -108,6 +116,8 @@ with open("photo.jpg", "wb") as file:
 `upload` takes bytes, a path or a binary file object. Pass `filename` and `content_type` when they cannot be guessed. `download` returns the raw bytes.
 
 ## Webhooks
+
+See [Webhooks](https://airboxhq.dev/docs/webhooks).
 
 Airbox calls your webhook when a customer writes, a message changes status or a channel changes. Check each call
 before you trust it. `verify_webhook` needs no API key, only the signing secret of the webhook, which starts with
@@ -184,12 +194,16 @@ client.contacts.withdraw_consent("+77011234567")
 
 ## Channels
 
+See [Channels](https://airboxhq.dev/docs/channels).
+
 ```python
 for channel in client.channels.list():
     print(channel)
 ```
 
 ## Test
+
+See [Test mode](https://airboxhq.dev/docs/test-mode).
 
 Simulate a customer writing to you. Only a test key may call it, otherwise the API answers `test_key_required`.
 
@@ -202,6 +216,8 @@ With `type="button_reply"` and `button_reply={"id": ..., "title": ...}` it taps 
 A message from Instagram can answer a story, so `reply_to` on an `InboundMessage` is `{"type": "story", "id": ..., "url": ...}` or `None`, and `edited_at` is when the customer last edited it, `None` when they never did.
 
 ## Connect link
+
+See [Connecting a client](https://airboxhq.dev/docs/connecting).
 
 ```python
 link = client.connect_link.create(
@@ -219,6 +235,8 @@ client.connect_link.revoke()
 Send the `url` to your client. They connect WhatsApp and Instagram on that page, and `channel.updated` tells you when a channel connects. The link works for 7 days and replaces the open one. It needs a live key. `get` raises `not_found` when no link is open, and `revoke` returns `None`. The same `idempotency_key` within 24 hours returns the first link. Meta takes `phone["display_name"]`, `phone["category"]` and `phone["description"]` together, so send all three or none.
 
 ## Workspace
+
+See [Clients and workspaces](https://airboxhq.dev/docs/workspaces).
 
 ```python
 current = client.workspace.get()
@@ -275,6 +293,8 @@ asyncio.run(main())
 Every resource and call is here, awaited: `await client.templates.list()`.
 
 ## Errors
+
+See [Errors and retries](https://airboxhq.dev/docs/errors-retries).
 
 A refused request raises `airboxhq.AirboxError` with the API's own code and the request id:
 
