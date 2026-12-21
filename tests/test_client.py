@@ -89,11 +89,11 @@ class ClientTest(unittest.TestCase):
         self.assertEqual(seen["path"], "/api/v1" + path)
         self.assertEqual(seen["headers"]["authorization"], "Bearer key_test")
         self.assertEqual(seen["headers"]["accept"], "application/json")
-        self.assertEqual(seen["headers"]["user-agent"], "airbox-python/0.11.0")
+        self.assertEqual(seen["headers"]["user-agent"], "airbox-python/0.12.0")
 
     def test_version(self):
-        self.assertEqual(airboxhq.__version__, "0.11.0")
-        self.assertEqual(_client.VERSION, "0.11.0")
+        self.assertEqual(airboxhq.__version__, "0.12.0")
+        self.assertEqual(_client.VERSION, "0.12.0")
 
     def test_send_unchanged(self):
         reply(201, {"id": "m1"})
@@ -383,6 +383,15 @@ class ClientTest(unittest.TestCase):
         self.assertEqual(out["data"][0]["direction"], "inbound")
         self.assertEqual(self.last()["path"], "/api/v1/contacts/c1/messages?limit=1")
 
+    def test_channels_list_hands_on_the_free_replies_and_none_without_them(self):
+        free = {"used": 812, "limit": 1000, "month": "2026-12", "runs_out_on": "2026-12-27", "as_of": "2026-12-21T08:00:00+05:00"}
+        reply(200, {"data": [{"channel": "whatsapp", "health": {"status": "available", "reasons": [], "free_replies": free}}]})
+        self.assertEqual(self.client.channels.list()[0]["health"]["free_replies"], free)
+        reply(200, {"data": [{"channel": "whatsapp", "health": {"status": "limited", "reasons": [{"part": "business", "status": "limited", "cause": "business_not_verified"}]}}]})
+        health = self.client.channels.list()[0]["health"]
+        self.assertIsNone(health.get("free_replies"))
+        self.assertEqual(health["reasons"][0]["cause"], "business_not_verified")
+
     def test_channels_list(self):
         reply(200, {"data": [{"id": "ch_1", "type": "whatsapp"}]})
         self.assertEqual(self.client.channels.list(), [{"id": "ch_1", "type": "whatsapp"}])
@@ -560,7 +569,7 @@ class AccountTest(unittest.TestCase):
         self.assertEqual(seen["path"], "/api/v1" + path)
         self.assertEqual(seen["headers"]["authorization"], "Bearer abx_acct_1")
         self.assertEqual(seen["headers"]["accept"], "application/json")
-        self.assertEqual(seen["headers"]["user-agent"], "airbox-python/0.11.0")
+        self.assertEqual(seen["headers"]["user-agent"], "airbox-python/0.12.0")
 
     def test_account_get(self):
         body = {"id": "a1", "name": "Zerno", "created_at": "2026-10-09T09:30:00+00:00", "workspaces": 2, "webhook": {"url": None, "events": []}}

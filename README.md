@@ -196,6 +196,8 @@ client.contacts.withdraw_consent("+77011234567")
 
 See [Channels](https://airboxhq.dev/docs/channels).
 
+On a WhatsApp number, `health.free_replies` holds the month's free replies: `used`, `limit`, `month`, `runs_out_on` and `as_of`. It is `None` until Meta has sent the month's figures.
+
 ```python
 for channel in client.channels.list():
     print(channel)
