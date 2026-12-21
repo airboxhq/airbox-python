@@ -54,7 +54,7 @@ Files come under ``voice``, ``audio``, ``image``, ``video`` or ``document``. A t
 location, a tap and a choice keep a label or title in ``text["body"]`` too.
 
 ``from`` is ``None`` for a WhatsApp customer whose number Meta does not show. Answer them with their ``user_id`` in
-``to``. ``username`` is their WhatsApp username, ``None`` when they have none.
+``to``. ``username`` is their username without the @, ``None`` when they have none.
 
 ``reply_to`` is ``None`` or the Instagram story the message answers, ``{"type": "story", "id": ..., "url": ...}`` with
 ``url`` ``None`` when Meta sent none. ``edited_at`` is when the customer last edited the message, ``None`` when they
